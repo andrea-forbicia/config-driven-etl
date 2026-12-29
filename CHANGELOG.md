@@ -28,6 +28,12 @@ and this project adheres to
 
 ### Fixed
 
+- `validate` fails when two of the files it checks share a dataset name
+  or a BigQuery table, which would overwrite each other's data.
+- `validate` reports an impossible value such as an unquoted
+  `2026-02-30` with its line, instead of crashing with a traceback.
+- `validate` rejects column names that start with a prefix BigQuery
+  reserves, such as `_partition`, which failed only at load time.
 - `usgs_earthquakes` no longer loses history: the feed starts part way
   through its first day, and each run replaced that day, complete in the
   table, with the partial one. It now sets `skip_first_partition`. Days

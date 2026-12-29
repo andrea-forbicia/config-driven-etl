@@ -956,6 +956,29 @@ class DatasetConfigReferencesTest(unittest.TestCase):
             "target.rejected_table: 'sample' is also target.table",
         )
 
+    def test_column_names_reserved_by_bigquery(self) -> None:
+        for name in ["_partitiontime", "_table_suffix", "_change_type"]:
+            with self.subTest(name=name):
+                data = minimal_config()
+                data["columns"][0]["name"] = name
+
+                with self.assertRaises(ValidationError) as context:
+                    DatasetConfig.model_validate(data)
+
+                self.assertIn(
+                    "a prefix BigQuery reserves", str(context.exception)
+                )
+
+    def test_other_leading_underscores_are_allowed(self) -> None:
+        for name in ["_id", "_tables", "partition_day"]:
+            with self.subTest(name=name):
+                data = minimal_config()
+                data["columns"][0]["name"] = name
+
+                config = DatasetConfig.model_validate(data)
+
+                self.assertEqual(config.columns[0].name, name)
+
     def test_unknown_partition_column(self) -> None:
         data = minimal_config()
         data["target"]["partition_by"] = "missing"
@@ -1313,6 +1336,24 @@ class LoadDatasetConfigTest(unittest.TestCase):
                     problems[0].startswith("columns[1].null_values[0]: "),
                     problems[0],
                 )
+
+    def test_impossible_yaml_values_name_their_line(self) -> None:
+        # YAML types these before any model sees them.
+        for entry, reason in [
+            ("2026-02-30", "day"),
+            ("0x_", "invalid literal"),
+        ]:
+            with self.subTest(entry=entry):
+                text = VALID_YAML + f"extra: {entry}\n"
+
+                (problem,) = self.load_problems(self.write(text))
+
+                line = len(text.splitlines())
+                self.assertTrue(
+                    problem.startswith(f"line {line}: invalid value: "),
+                    problem,
+                )
+                self.assertIn(reason, problem)
 
     def test_unquoted_allowed_values_are_not_strings(self) -> None:
         # YAML reads an unquoted ISO date as a date and 007 as the int 7,
