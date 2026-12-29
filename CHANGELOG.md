@@ -47,6 +47,11 @@ and this project adheres to
   processed Parquet does not have the columns and types of the dataset
   file, for example after editing it without running `transform` again.
   A new nullable column could otherwise load as all nulls.
+- The documented `docker run` uses `--user`, so the container can read a
+  gcloud credentials file, private to its owner. A credentials file that
+  cannot be read exits with code 6 instead of a traceback.
+- Raw and Parquet files follow the umask instead of being readable only
+  by the user who ran the command.
 - `nyc_squirrel_census` and `wa_ev_population` download from the
   Socrata `/api/v3/views/<id>/export.csv` endpoint. The old
   `/api/views/<id>/rows.csv` answers `410 Gone` since Socrata

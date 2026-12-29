@@ -15,7 +15,8 @@ from typer.testing import CliRunner, Result
 
 from config_driven_etl import __version__
 from config_driven_etl.bq_schema import AUDIT_TABLE_SPEC, table_spec
-from config_driven_etl.cli import ExitCode, app
+from config_driven_etl.cli import ExitCode, _bigquery_client, app
+from config_driven_etl.load import LoadError
 from config_driven_etl.pipeline import StageResult
 from fixture_outcomes import (
     FIXTURES,
@@ -43,6 +44,24 @@ class CliTest(unittest.TestCase):
 
         self.assertEqual(result.exit_code, 0)
         self.assertIn("--version", ANSI_ESCAPE.sub("", result.output))
+
+
+class BigQueryClientTest(unittest.TestCase):
+    def test_unreadable_credentials_are_a_load_error(self) -> None:
+        error = PermissionError(13, "Permission denied", "/secrets/adc.json")
+        with (
+            mock.patch(
+                "config_driven_etl.cli.bigquery.Client", side_effect=error
+            ),
+            self.assertRaises(LoadError) as context,
+        ):
+            _bigquery_client("my-project")
+
+        # The path is a setting, so it stays out of the message.
+        self.assertEqual(
+            str(context.exception),
+            "cannot read the Google credentials file: Permission denied",
+        )
 
 
 DATASETS_DIR = Path(__file__).parents[2] / "datasets"
