@@ -19,6 +19,7 @@ from config_driven_etl.dataset_config import (
     DatasetConfig,
     DatasetConfigError,
     load_dataset_config,
+    shared_names,
 )
 from config_driven_etl.extract import ExtractError
 from config_driven_etl.load import (
@@ -152,32 +153,44 @@ def validate(
 ) -> None:
     """Validate dataset config files without touching any data.
 
-    Every file is checked; exits with code 3 if any is invalid.
+    Every file is checked; exits with code 3 if any is invalid, or if two
+    of them share a dataset name or a BigQuery table.
     """
     valid = True
+    checked: list[Path] = []
     for path in paths:
         if not path.is_dir():
-            valid &= _validate_file(path)
+            checked.append(path)
             continue
         files = sorted(path.glob("*.yaml"))
         # An empty directory would otherwise pass without checking anything.
         if not files:
             typer.echo(f"{path}: no *.yaml dataset files found", err=True)
             valid = False
-        for file in files:
-            valid &= _validate_file(file)
+        checked += files
+    # By real path, so a file given twice does not clash with itself.
+    configs: dict[Path, tuple[Path, DatasetConfig]] = {}
+    for file in checked:
+        config = _validate_file(file)
+        if config is None:
+            valid = False
+        else:
+            configs.setdefault(file.resolve(), (file, config))
+    for problem in shared_names(list(configs.values())):
+        typer.echo(problem, err=True)
+        valid = False
     if not valid:
         raise typer.Exit(code=ExitCode.CONFIG)
 
 
-def _validate_file(path: Path) -> bool:
+def _validate_file(path: Path) -> DatasetConfig | None:
     try:
         config = load_dataset_config(path)
     except DatasetConfigError as error:
         typer.echo(str(error), err=True)
-        return False
+        return None
     typer.echo(f"ok: {path} ({config.name}, {len(config.columns)} columns)")
-    return True
+    return config
 
 
 @app.command()

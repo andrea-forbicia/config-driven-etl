@@ -5,7 +5,10 @@
 #
 # Names (name, target.table, column names and every reference to them) must
 # be lowercase snake_case: a letter or underscore, then letters, digits or
-# underscores, at most 128 characters. Unknown keys are rejected.
+# underscores, at most 128 characters. Column names must not start with a
+# prefix BigQuery reserves, such as _partition or _table_. Dataset files
+# must not share a name or a table: `validate datasets` checks it. Unknown
+# keys are rejected.
 
 # Dataset identifier, also used for data/raw/<name>/ and
 # data/processed/<name>/. Required.

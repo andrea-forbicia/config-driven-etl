@@ -139,7 +139,7 @@ class ValidateCommandTest(unittest.TestCase):
 
     def test_directory_validates_yaml_files_only(self) -> None:
         self.write("one.yaml", VALID_YAML)
-        self.write("two.yaml", VALID_YAML)
+        self.write("two.yaml", VALID_YAML.replace("sample", "other"))
         self.write("notes.txt", "not a config")
         self.write("other.yml", "not: [valid")
 
@@ -150,9 +150,48 @@ class ValidateCommandTest(unittest.TestCase):
             result.stdout.splitlines(),
             [
                 f"ok: {self.directory / 'one.yaml'} (sample, 1 columns)",
-                f"ok: {self.directory / 'two.yaml'} (sample, 1 columns)",
+                f"ok: {self.directory / 'two.yaml'} (other, 1 columns)",
             ],
         )
+
+    def test_files_sharing_a_name_or_table_fail(self) -> None:
+        one = self.write("one.yaml", VALID_YAML)
+        other = VALID_YAML.replace("name: sample", "name: other", 1)
+        for change, second, problem in [
+            (
+                "name",
+                VALID_YAML.replace("table: sample", "table: other"),
+                "name 'sample' is also used by",
+            ),
+            ("table", other, "table 'sample' is also used by"),
+            (
+                "rejected table",
+                other.replace(
+                    "table: sample", "table: other\n  rejected_table: sample"
+                ),
+                "table 'sample' is also used by",
+            ),
+        ]:
+            with self.subTest(change=change):
+                two = self.write("two.yaml", second)
+
+                result = self.runner.invoke(
+                    app, ["validate", str(self.directory)]
+                )
+
+                self.assertEqual(result.exit_code, 3)
+                self.assertEqual(
+                    result.stderr.splitlines(), [f"{two}: {problem} {one}"]
+                )
+
+    def test_the_same_file_twice_does_not_clash_with_itself(self) -> None:
+        path = self.write("one.yaml", VALID_YAML)
+
+        result = self.runner.invoke(
+            app, ["validate", str(self.directory), str(path)]
+        )
+
+        self.assertEqual(result.exit_code, 0, result.stderr)
 
     def test_directory_without_yaml_files(self) -> None:
         result = self.runner.invoke(app, ["validate", str(self.directory)])

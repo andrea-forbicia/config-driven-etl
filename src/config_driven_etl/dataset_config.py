@@ -52,6 +52,19 @@ ALLOWED_VALUES_TYPES = frozenset(
     {ColumnType.STRING, ColumnType.INT, ColumnType.DATE}
 )
 
+# BigQuery refuses columns that start with these, whatever the case.
+_RESERVED_PREFIXES = (
+    "_table_",
+    "_file_",
+    "_partition",
+    "_row_timestamp",
+    "__root__",
+    "_colidentifier",
+    "_change_sequence_number",
+    "_change_type",
+    "_change_timestamp",
+)
+
 # Validation context key: directory that relative source paths start from.
 _BASE_DIR = "base_dir"
 
@@ -112,6 +125,17 @@ class Column(_StrictModel):
     null_values: tuple[str, ...] = ()
     allowed_values: tuple[str, ...] | None = None
     pattern: str | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _reject_reserved_prefix(cls, name: str) -> str:
+        for prefix in _RESERVED_PREFIXES:
+            if name.startswith(prefix):
+                raise ValueError(
+                    f"'{name}' starts with '{prefix}', a prefix BigQuery "
+                    "reserves"
+                )
+        return name
 
     @model_validator(mode="after")
     def _check_type_options(self) -> Self:
@@ -569,8 +593,45 @@ def load_dataset_config(path: Path) -> DatasetConfig:
         ) from error
 
 
+def shared_names(
+    configs: Sequence[tuple[Path, DatasetConfig]],
+) -> list[str]:
+    """Dataset names and BigQuery tables used by more than one file.
+
+    Such files would overwrite each other's data without any error.
+    """
+    problems = []
+    first_user: dict[tuple[str, str], Path] = {}
+    for path, config in configs:
+        used = [
+            ("name", config.name),
+            ("table", config.target.table),
+            ("table", config.target.rejected_table),
+        ]
+        for kind, name in used:
+            if name is None:
+                continue
+            first = first_user.setdefault((kind, name), path)
+            if first != path:
+                problems.append(
+                    f"{path}: {kind} '{name}' is also used by {first}"
+                )
+    return problems
+
+
 class _UniqueKeyLoader(yaml.SafeLoader):
-    """SafeLoader that rejects repeated keys instead of keeping the last."""
+    """SafeLoader that rejects repeated keys and names bad values' lines."""
+
+    def construct_object(self, node: yaml.Node, deep: bool = False) -> Any:
+        try:
+            return super().construct_object(node, deep=deep)
+        except ValueError as error:
+            # Text that looks like a date or number but is not one, such
+            # as 2026-02-30, fails outside the YAML error types.
+            raise yaml.constructor.ConstructorError(
+                problem=f"invalid value: {error_reason(error)}",
+                problem_mark=node.start_mark,
+            ) from error
 
     def construct_mapping(
         self, node: yaml.MappingNode, deep: bool = False
