@@ -117,4 +117,7 @@ target:
   # The feed keeps 30 days: each run replaces those days and keeps the
   # older ones loaded by earlier runs.
   write_mode: partition
+  # The feed starts at the current time 30 days ago, so its first day is
+  # incomplete and must not replace the one an earlier run loaded.
+  skip_first_partition: true
   cluster_by: [net, type]

@@ -902,6 +902,33 @@ class LoadParquetPartitionsTest(unittest.TestCase):
         )
         self.assertEqual(self.sent[0][1].schema, self.frame.schema)
 
+    def test_skip_first_leaves_the_earliest_day_alone(self) -> None:
+        partitions = load_parquet_partitions(
+            self.client, self.path, TABLE_ID, target_spec(), skip_first=True
+        )
+
+        self.assertEqual(partitions, {"20260102": 2, "20260103": 1})
+        self.assertEqual(
+            [table_id for table_id, _ in self.sent],
+            [f"{TABLE_ID}$20260102", f"{TABLE_ID}$20260103"],
+        )
+
+    def test_skip_first_with_one_day_or_none_loads_nothing(self) -> None:
+        for rows in [1, 0]:
+            with self.subTest(rows=rows):
+                self.frame.head(rows).write_parquet(self.path)
+
+                partitions = load_parquet_partitions(
+                    self.client,
+                    self.path,
+                    TABLE_ID,
+                    target_spec(),
+                    skip_first=True,
+                )
+
+                self.assertEqual(partitions, {})
+                self.assertEqual(self.sent, [])
+
     def test_groups_a_datetime_column_by_day(self) -> None:
         pl.DataFrame(
             {

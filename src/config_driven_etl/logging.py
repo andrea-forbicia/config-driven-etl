@@ -110,6 +110,8 @@ def _render_stage(event: str, fields: dict[str, Any]) -> str:
         parts.append(f"schema changed ({changes})")
     if "partitions" in fields:
         parts.append(_partitions(fields["partitions"]))
+    if fields.get("rows_skipped"):
+        parts.append(f"skipped {fields['rows_skipped']} in the first day")
     if "rejected_rows_loaded" in fields:
         parts.append(
             f"rejected loaded {fields['rejected_rows_loaded']} "

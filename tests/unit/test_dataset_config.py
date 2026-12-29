@@ -999,6 +999,29 @@ class DatasetConfigReferencesTest(unittest.TestCase):
 
         self.assertEqual(config.target.write_mode, "partition")
 
+    def test_skip_first_partition(self) -> None:
+        data = full_config()
+        self.assertFalse(
+            DatasetConfig.model_validate(data).target.skip_first_partition
+        )
+        data["target"].update(
+            write_mode="partition", skip_first_partition=True
+        )
+
+        config = DatasetConfig.model_validate(data)
+
+        self.assertTrue(config.target.skip_first_partition)
+
+    def test_skip_first_partition_needs_partition_write_mode(self) -> None:
+        data = full_config()
+        data["target"]["skip_first_partition"] = True
+
+        self.assertEqual(
+            self.config_error(data),
+            "target.skip_first_partition: only allowed with write_mode: "
+            "partition",
+        )
+
     def test_partition_write_mode_needs_partition_by(self) -> None:
         data = minimal_config()
         data["target"]["write_mode"] = "partition"

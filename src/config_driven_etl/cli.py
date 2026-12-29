@@ -335,6 +335,8 @@ def _finish_stage(
         fields["schema_changes"] = list(result.schema_changes)
     if result.partitions is not None:
         fields["partitions"] = list(result.partitions)
+    if result.rows_skipped is not None:
+        fields["rows_skipped"] = result.rows_skipped
     log_event(event, **fields, **extra)
 
 

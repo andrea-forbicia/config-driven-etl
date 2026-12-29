@@ -391,6 +391,9 @@ class Target(_StrictModel):
     # Both keep re-runs idempotent: truncate replaces the whole table,
     # partition only the partitions present in the file.
     write_mode: Literal["truncate", "partition"] = "truncate"
+    # A rolling source starts part way through its first day, which would
+    # replace the complete day an earlier run loaded.
+    skip_first_partition: bool = Field(default=False, strict=True)
     rejected_table: Identifier | None = None
     # The most a load may change the schema of an existing table; a
     # breaking change needs --allow-schema-change on the command line.
@@ -476,6 +479,11 @@ class DatasetConfig(_StrictModel):
 
     def _partition_write_mode_problems(self) -> list[str]:
         if self.target.write_mode != "partition":
+            if self.target.skip_first_partition:
+                return [
+                    "target.skip_first_partition: only allowed with "
+                    "write_mode: partition"
+                ]
             return []
         partition_by = self.target.partition_by
         if partition_by is None:
