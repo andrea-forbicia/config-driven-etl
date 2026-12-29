@@ -2,7 +2,7 @@
 
 import hashlib
 import shutil
-import tempfile
+import uuid
 from collections import Counter
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
@@ -142,20 +142,20 @@ def _reusable_metadata(url: str, destination: Path) -> _SourceMetadata | None:
 def _write_atomically(
     destination: Path, write: Callable[[IO[bytes]], int]
 ) -> int:
+    # Not tempfile, whose files stay private to their owner once renamed.
+    temp = destination.with_name(
+        f".{destination.name}.{uuid.uuid4().hex}.part"
+    )
     try:
         destination.parent.mkdir(parents=True, exist_ok=True)
-        # Deleted when the block exits, which is a no-op after the rename
-        # and removes the partial file on any error.
-        with tempfile.NamedTemporaryFile(
-            dir=destination.parent,
-            prefix=f".{destination.name}.",
-            suffix=".part",
-            delete_on_close=False,
-        ) as temp_file:
-            size = write(temp_file)
-            # Windows cannot rename a file that is still open.
-            temp_file.close()
-            Path(temp_file.name).replace(destination)
+        try:
+            # Closed before the rename: Windows cannot rename an open file.
+            with temp.open("xb") as temp_file:
+                size = write(temp_file)
+            temp.replace(destination)
+        finally:
+            # A no-op after the rename.
+            temp.unlink(missing_ok=True)
     except requests.RequestException:
         # A subclass of OSError, but a network failure: _http_errors
         # reports it as a failed download.

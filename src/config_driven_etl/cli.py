@@ -303,7 +303,14 @@ def _bigquery_target(settings: Settings) -> tuple[str, str]:
 
 def _bigquery_client(project: str) -> bigquery.Client:
     # Credentials come from the environment (ADC), never from settings.
-    return bigquery.Client(project=project)
+    try:
+        return bigquery.Client(project=project)
+    except OSError as error:
+        # A key file mounted in a container may belong to another user.
+        raise LoadError(
+            "cannot read the Google credentials file: "
+            f"{error.strerror or type(error).__name__}"
+        ) from error
 
 
 def _finish_stage(

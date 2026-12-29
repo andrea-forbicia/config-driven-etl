@@ -1,7 +1,7 @@
 # Run one dataset end to end; credentials are mounted, never baked in:
 #
 #   docker build -t config-driven-etl .
-#   docker run --rm \
+#   docker run --rm --user "$(id -u):$(id -g)" \
 #     -e GCP_PROJECT_ID=<project> -e BQ_DATASET=<dataset> \
 #     -e GOOGLE_APPLICATION_CREDENTIALS=/secrets/adc.json \
 #     -v <path to credentials json>:/secrets/adc.json:ro \
@@ -11,8 +11,8 @@
 # Dataset files under datasets/ are in the image; mount others and pass
 # their path. Exit codes are listed by `--help`.
 #
-# The container runs as uid 10001, which must be able to write the
-# mounted data directory. Pass settings with -e rather than --env-file
+# Without --user the container runs as uid 10001, which must be able to
+# read the credentials file and write the mounted data directory. Pass settings with -e rather than --env-file
 # .env: a DATA_DIR there would move the data out of /data.
 
 FROM python:3.12-slim AS build

@@ -1,3 +1,5 @@
+import os
+import stat
 import tempfile
 import unittest
 from collections.abc import Callable
@@ -243,6 +245,15 @@ class WriteParquetFilesTest(unittest.TestCase):
         self.assertEqual(
             sorted(self.parent.iterdir()), [self.first, self.second]
         )
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file modes")
+    def test_files_follow_the_umask(self) -> None:
+        self.addCleanup(os.umask, os.umask(0o022))
+
+        self.write_previous_outputs()
+
+        for path in [self.first, self.second]:
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o644)
 
     def test_writes_every_file(self) -> None:
         typed = typed_frame().collect()

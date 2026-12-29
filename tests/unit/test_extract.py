@@ -1,5 +1,7 @@
 import hashlib
 import json
+import os
+import stat
 import tempfile
 import unittest
 from collections.abc import Iterable, Iterator
@@ -314,6 +316,16 @@ class DownloadCsvTest(unittest.TestCase):
 
         self.assertEqual(message, f"{URL}: download failed: Read timed out.")
         self.assertEqual(self.destination.read_bytes(), b"previous")
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file modes")
+    def test_files_follow_the_umask(self) -> None:
+        self.addCleanup(os.umask, os.umask(0o022))
+        session = fake_session(fake_response(chunks=[b"a,b\n"]))
+
+        download_csv(URL, self.destination, session)
+
+        for path in [self.destination, metadata_path(self.destination)]:
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o644)
 
     def test_unexpected_error_still_removes_partial_file(self) -> None:
         session = fake_session(

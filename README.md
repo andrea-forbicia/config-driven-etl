@@ -85,11 +85,13 @@ With `LOG_FORMAT=pretty` in `.env` or the environment, a run reads:
 ```
 
 `extract`, `transform` and `load` run single stages. With Docker, settings
-come from environment variables and credentials are mounted read-only:
+come from environment variables and credentials are mounted read-only.
+`--user` lets the container read your credentials file and write a data
+directory you own:
 
 ```
 docker build -t config-driven-etl .
-docker run --rm \
+docker run --rm --user "$(id -u):$(id -g)" \
   -e GCP_PROJECT_ID=<project> -e BQ_DATASET=<dataset> \
   -e GOOGLE_APPLICATION_CREDENTIALS=/secrets/adc.json \
   -v <path to credentials json>:/secrets/adc.json:ro \

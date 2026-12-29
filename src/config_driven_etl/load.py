@@ -1,8 +1,7 @@
 """Parquet output and BigQuery load jobs."""
 
 import io
-import os
-import tempfile
+import uuid
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -88,17 +87,14 @@ def _temp_path(destination: Path) -> Path:
     try:
         destination.parent.mkdir(parents=True, exist_ok=True)
         # A unique name keeps two runs of the same dataset from colliding.
-        handle, name = tempfile.mkstemp(
-            dir=destination.parent,
-            prefix=f".{destination.name}.",
-            suffix=".part",
+        # Not mkstemp, whose files stay private to their owner once renamed.
+        temp = destination.with_name(
+            f".{destination.name}.{uuid.uuid4().hex}.part"
         )
-        # Polars opens the path itself, and Windows cannot replace an
-        # open file.
-        os.close(handle)
+        temp.touch(exist_ok=False)
     except OSError as error:
         raise _write_error(destination, error) from error
-    return Path(name)
+    return temp
 
 
 def _write(df: pl.DataFrame, temp: Path, destination: Path) -> None:
