@@ -832,6 +832,58 @@ class LoadDatasetTest(PipelineTestCase):
         )
         self.assertEqual(self.loaded_tables(client), [VALID_TABLE])
 
+    def test_stale_parquet_fails_before_reaching_bigquery(self) -> None:
+        # The YAML changed after the transform wrote the files.
+        *columns, last = self.config.columns
+        renamed = last.model_copy(update={"name": "renamed"})
+        path = processed_parquet_path(self.data_dir, self.config.name)
+        for change, changed, problems in [
+            (
+                "column added",
+                (*self.config.columns, renamed),
+                ["missing column 'renamed'"],
+            ),
+            (
+                "column removed",
+                tuple(columns),
+                [f"unexpected column '{last.name}'"],
+            ),
+            (
+                "columns reordered",
+                (last, *columns),
+                ["columns are not in the expected order"],
+            ),
+        ]:
+            with self.subTest(change=change):
+                config = self.config.model_copy(update={"columns": changed})
+                client = fake_client()
+
+                with self.assertRaises(LoadError) as context:
+                    load_dataset(config, self.data_dir, client, "dataset")
+
+                self.assertEqual(
+                    str(context.exception).splitlines(),
+                    [
+                        *(f"{path}: {problem}" for problem in problems),
+                        f"{path}: does not match the dataset config; run "
+                        "transform again",
+                    ],
+                )
+                client.get_table.assert_not_called()
+                client.create_table.assert_not_called()
+                client.load_table_from_file.assert_not_called()
+
+    def test_stale_rejected_parquet_fails_before_any_load(self) -> None:
+        path = rejected_parquet_path(self.data_dir, self.config.name)
+        pl.read_parquet(path).drop("raw").write_parquet(path)
+        client = fake_client()
+
+        with self.assertRaises(LoadError) as context:
+            load_dataset(self.config, self.data_dir, client, "dataset")
+
+        self.assertIn(f"{path}: missing column 'raw'", str(context.exception))
+        client.get_table.assert_not_called()
+
     def test_unchanged_schema_loads_with_no_schema_change(self) -> None:
         config = without_rejected_table(self.config)
         schema = list(table_spec(config).schema)

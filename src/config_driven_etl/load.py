@@ -144,6 +144,23 @@ def parquet_row_count(path: Path) -> int:
     return _read_footer(path, path)[1]
 
 
+def check_parquet_schema(path: Path, schema: pl.Schema) -> None:
+    """Check that a Parquet file still has the schema the config gives.
+
+    A config edited after the transform no longer describes the file:
+    a missing column could load as nulls without failing.
+    Raises LoadError listing every difference.
+    """
+    problems = _schema_problems(schema, _read_footer(path, path)[0])
+    if problems:
+        problems.append(
+            "does not match the dataset config; run transform again"
+        )
+        raise LoadError(
+            "\n".join(f"{path}: {problem}" for problem in problems)
+        )
+
+
 def verify_table_rows(
     client: bigquery.Client, table_id: str, expected_rows: int
 ) -> None:
