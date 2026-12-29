@@ -38,6 +38,11 @@ and this project adheres to
   through its first day, and each run replaced that day, complete in the
   table, with the partial one. It now sets `skip_first_partition`. Days
   already truncated by earlier runs are not restored.
+- The transform reads CSV headers such as `*` or `^a.*$` as exact names,
+  not as patterns that could select other columns.
+- The transform accepts a target column named `self`, which crashed it.
+- Dates and datetimes after the year 9999, such as `+12026-01-02`, are
+  rejected as invalid instead of failing the whole load.
 - `load` fails with exit code 6, before reaching BigQuery, when the
   processed Parquet does not have the columns and types of the dataset
   file, for example after editing it without running `transform` again.

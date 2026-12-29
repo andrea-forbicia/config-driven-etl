@@ -686,6 +686,21 @@ class ColumnTypeOptionsTest(unittest.TestCase):
             "'allowed_values' must list at least one value",
         )
 
+    def test_allowed_date_after_the_last_year(self) -> None:
+        with self.assertRaises(ValidationError) as context:
+            Column(
+                source="D",
+                name="d",
+                type=ColumnType.DATE,
+                format="%Y-%m-%d",
+                allowed_values=("+12026-01-02",),
+            )
+
+        self.assertIn(
+            "'allowed_values' entry '+12026-01-02' is not a valid date",
+            str(context.exception),
+        )
+
     def test_empty_string_in_allowed_values(self) -> None:
         self.assertEqual(
             self.allowed_error("string", ["A", ""]),
