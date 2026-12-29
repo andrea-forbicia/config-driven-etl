@@ -586,6 +586,28 @@ class PartitionLoadTest(PipelineTestCase):
         self.assertEqual(self.read_partitions(client), [])
         self.assertEqual(self.loaded_tables(client), [REJECTED_TABLE])
 
+    def test_skipped_first_day_is_counted(self) -> None:
+        config = with_target(self.config, skip_first_partition=True)
+        first, *others = self.days
+        client = self.client()
+
+        result = load_dataset(config, self.data_dir, client, "dataset")
+
+        self.assertEqual(result.partitions, tuple(others))
+        self.assertEqual(self.read_partitions(client), others)
+        skipped = self.day_rows[first]
+        self.assertEqual(
+            (result.rows_in, result.rows_out, result.rows_skipped),
+            (LOANS.rows_valid, LOANS.rows_valid - skipped, skipped),
+        )
+
+    def test_rows_skipped_is_none_without_the_option(self) -> None:
+        result = load_dataset(
+            self.config, self.data_dir, self.client(), "dataset"
+        )
+
+        self.assertIsNone(result.rows_skipped)
+
     def test_truncate_mode_lists_no_partitions(self) -> None:
         config = with_target(self.config, write_mode="truncate")
         client = fake_client(LOANS.rows_valid, LOANS.rows_rejected)

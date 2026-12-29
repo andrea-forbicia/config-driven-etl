@@ -241,6 +241,25 @@ class PrettyFormatterTest(unittest.TestCase):
                     line, f"load       d  in 7  out 7  {text}  9.1s"
                 )
 
+    def test_load_names_its_skipped_rows(self) -> None:
+        line = pretty_line(
+            "stage_completed",
+            stage="load",
+            dataset="d",
+            rows_in=7,
+            rows_out=5,
+            rows_rejected=0,
+            partitions=["20260102"],
+            rows_skipped=2,
+            duration_s=9.1,
+        )
+
+        self.assertEqual(
+            line,
+            "load       d  in 7  out 5  1 partition 20260102  "
+            "skipped 2 in the first day  9.1s",
+        )
+
     def test_truncate_load_does_not_mention_partitions(self) -> None:
         line = pretty_line(
             "stage_completed",

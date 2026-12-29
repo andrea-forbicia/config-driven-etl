@@ -302,6 +302,8 @@ def load_parquet_partitions(
     path: Path,
     table_id: str,
     spec: TableSpec,
+    *,
+    skip_first: bool = False,
 ) -> dict[str, int]:
     """Replace only the day partitions present in a Parquet file.
 
@@ -310,6 +312,7 @@ def load_parquet_partitions(
     load job, in day order; the other partitions are untouched, so
     re-running the same file leaves the same table state. Additive
     schema changes are applied, so a breaking one must be refused before.
+    With skip_first, the earliest day in the file is not loaded.
     Returns each replaced partition id with its row count, in day order;
     check them with verify_partition_rows. Raises LoadError if the file
     cannot be read, or naming the partitions already replaced and those
@@ -325,6 +328,8 @@ def load_parquet_partitions(
         raise LoadError(f"{path}: cannot read Parquet: {reason}") from error
     days = frame.get_column(partition_by).cast(pl.Date)
     partitions = sorted(days.unique())
+    if skip_first:
+        partitions = partitions[1:]
     ids = tuple(f"{day:%Y%m%d}" for day in partitions)
     # BigQuery keeps these days in __UNPARTITIONED__, which no day
     # decorator can replace, so every rerun would fail the same way.

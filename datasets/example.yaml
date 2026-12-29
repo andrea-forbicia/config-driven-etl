@@ -180,6 +180,17 @@ target:
   # file. Default: truncate.
   write_mode: truncate
 
+  # true: a run leaves out the first day present in the valid rows, so the
+  # table keeps what it holds for that day. For a rolling source, such as
+  # "the last 30 days", whose first day is incomplete and would replace the
+  # complete day loaded by an earlier run. The day is never loaded from
+  # that file: the first run starts from the second day, and a file with a
+  # single day loads nothing. Only the first day is protected, so run at
+  # least once per period the source covers. The rows left out are counted
+  # as rows_skipped in the load stage line. Requires write_mode: partition.
+  # Default: false.
+  skip_first_partition: false
+
   # Table for the rejected rows, in the same BQ_DATASET. Must differ from
   # table. After the valid rows, the load stage loads
   # data/processed/<name>/<name>.rejected.parquet into it, replacing its

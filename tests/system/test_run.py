@@ -185,10 +185,14 @@ class RunCommandTest(unittest.TestCase):
         )
         return path
 
-    def partition_dataset(self, csv: Path | None = None) -> Path:
+    def partition_dataset(
+        self, csv: Path | None = None, **target_options: object
+    ) -> Path:
         """sensor_readings with write_mode partition, and maybe a new CSV."""
         config = fixture_config("sensor_readings")
-        target = config.target.model_copy(update={"write_mode": "partition"})
+        target = config.target.model_copy(
+            update={"write_mode": "partition", **target_options}
+        )
         config = config.model_copy(update={"target": target})
         if csv is not None:
             source = config.source.model_copy(update={"path": csv})
@@ -395,6 +399,40 @@ class RunCommandTest(unittest.TestCase):
             ],
             [["20260101", "20260102"], ["20260102"]],
         )
+
+    def test_rolling_feed_keeps_its_complete_first_day(self) -> None:
+        # The first run holds all of January 1st; the feed has since moved
+        # on and only covers the end of that day.
+        first = CliRunner().invoke(app, ["run", str(self.partition_dataset())])
+        self.assertEqual(first.exit_code, 0, first.output)
+        before = self.loaded_readings()
+        csv = self.directory / "rolling.csv"
+        csv.write_text(
+            "Reading ID,Sensor,Timestamp,Temperature (C),Humidity,Online\n"
+            "r002,s1,2026-01-01T01:00:00,22.0,41,false\n"
+            "r010,s5,2026-01-02T02:00:00,-20.0,0,false\n",
+            encoding="utf-8",
+        )
+        rolling = self.partition_dataset(csv, skip_first_partition=True)
+
+        second = CliRunner().invoke(app, ["run", str(rolling)])
+
+        self.assertEqual(second.exit_code, 0, second.output)
+        loaded = self.loaded_readings()
+        first_day = pl.col("measured_at").dt.date() == date(2026, 1, 1)
+        self.assertEqual(before.filter(first_day).height, 3)
+        self.assertTrue(
+            loaded.filter(first_day).equals(before.filter(first_day))
+        )
+        self.assertEqual(
+            loaded.filter(~first_day)["reading_id"].to_list(), ["r010"]
+        )
+        load = self.events(second)[2]
+        self.assertEqual(
+            (load["rows_in"], load["rows_out"], load["rows_skipped"]),
+            (2, 1, 1),
+        )
+        self.assertEqual(load["partitions"], ["20260102"])
 
     def test_partition_rerun_of_the_same_file_leaves_the_same_state(
         self,

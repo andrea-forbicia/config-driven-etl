@@ -32,8 +32,10 @@ flowchart LR
 - **load**: replaces the BigQuery table data with a load job
   (`WRITE_TRUNCATE`). With `target.write_mode: partition`, only the days
   in the file are replaced, one load job per day (`table$YYYYMMDD`), and
-  the other days are kept. The schema, partitioning and clustering come
-  from the config; re-running gives the same table. With
+  the other days are kept; `target.skip_first_partition` also keeps the
+  first day of a rolling source, which is incomplete. The schema,
+  partitioning and clustering come from the config; re-running gives the
+  same table. With
   `target.rejected_table`, the rejected rows are loaded into their own
   table, always replaced whole, so it holds only the last run's
   rejections. In partition mode, a row whose date changes between runs

@@ -69,6 +69,9 @@ class StageResult:
     # Day partitions (YYYYMMDD) a partition load replaced; None in other
     # stages and with write_mode truncate.
     partitions: tuple[str, ...] | None = None
+    # Rows of the first day, left out by target.skip_first_partition; None
+    # without it.
+    rows_skipped: int | None = None
 
 
 Stage = Literal["extract", "transform", "load"]
@@ -354,7 +357,8 @@ def load_dataset(
     target.schema_change, in either table, raises SchemaDriftError,
     unless allow_schema_change accepts any change for this load. With
     target.write_mode partition, only the days in the file are replaced,
-    and a breaking change to the target table is always refused.
+    except the first with target.skip_first_partition, and a breaking
+    change to the target table is always refused.
     """
     path = processed_parquet_path(data_dir, config.name)
     if not path.is_file():
@@ -370,6 +374,7 @@ def load_dataset(
         ),
         spec=table_spec(config),
         by_partition=config.target.write_mode == "partition",
+        skip_first=config.target.skip_first_partition,
     )
     rejected = None
     if config.target.rejected_table is not None:
@@ -402,13 +407,15 @@ def load_dataset(
                 f"{table_label(valid.table_id)} already holds this run's "
                 "valid rows"
             ) from error
+    rows_out = valid.rows if partitions is None else sum(partitions.values())
     return StageResult(
         rows_in=valid.rows,
-        rows_out=valid.rows,
+        rows_out=rows_out,
         rejected_rows_loaded=None if rejected is None else rejected.rows,
         schema_changes=changes[0],
         rejected_schema_changes=None if rejected is None else changes[1],
-        partitions=partitions,
+        partitions=None if partitions is None else tuple(partitions),
+        rows_skipped=valid.rows - rows_out if valid.skip_first else None,
     )
 
 
@@ -422,6 +429,8 @@ class _TableLoad:
     spec: TableSpec
     # Replace only the day partitions in the file, not the whole table.
     by_partition: bool = False
+    # Leave out the first of those days.
+    skip_first: bool = False
 
 
 def _schema_changes(
@@ -490,16 +499,20 @@ def _schema_changes(
 
 def _load_and_verify(
     client: bigquery.Client, load: _TableLoad
-) -> tuple[str, ...] | None:
-    """Load and check the row count; return the partitions replaced."""
+) -> dict[str, int] | None:
+    """Load and check the row count; return the rows of each partition."""
     if load.by_partition:
         # The table also holds the days the file does not touch, so each
         # day is counted on its own.
         partitions = load_parquet_partitions(
-            client, load.path, load.table_id, load.spec
+            client,
+            load.path,
+            load.table_id,
+            load.spec,
+            skip_first=load.skip_first,
         )
         verify_partition_rows(client, load.table_id, partitions)
-        return tuple(partitions)
+        return partitions
     load_parquet(client, load.path, load.table_id, load.spec)
     verify_table_rows(client, load.table_id, load.rows)
     return None

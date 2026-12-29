@@ -21,9 +21,17 @@ and this project adheres to
   dropped columns and replaced partitions. The rejected Parquet is
   kept as an artifact for 7 days. A failed run is reported by GitHub's
   own email to the workflow's author.
+- `target.skip_first_partition`: with `write_mode: partition`, a load
+  leaves out the first day in the file, for rolling sources whose first
+  day is incomplete. The load stage line counts its rows as
+  `rows_skipped`. Default: `false`.
 
 ### Fixed
 
+- `usgs_earthquakes` no longer loses history: the feed starts part way
+  through its first day, and each run replaced that day, complete in the
+  table, with the partial one. It now sets `skip_first_partition`. Days
+  already truncated by earlier runs are not restored.
 - `nyc_squirrel_census` and `wa_ev_population` download from the
   Socrata `/api/v3/views/<id>/export.csv` endpoint. The old
   `/api/views/<id>/rows.csv` answers `410 Gone` since Socrata
