@@ -8,6 +8,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-29
+
 ### Added
 
 - `production.yml`: every dataset in `datasets/` except `example.yaml`
@@ -487,7 +489,8 @@ and this project adheres to
   validating a date format or reading a Parquet file with an
   `IndexError`; the message names the error type instead.
 
-[Unreleased]: https://github.com/andrea-forbicia/config-driven-etl/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/andrea-forbicia/config-driven-etl/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/andrea-forbicia/config-driven-etl/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/andrea-forbicia/config-driven-etl/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/andrea-forbicia/config-driven-etl/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/andrea-forbicia/config-driven-etl/compare/v1.4.0...v1.5.0
