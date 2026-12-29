@@ -44,8 +44,10 @@ class ColumnType(StrEnum):
 
 NUMERIC_TYPES = frozenset({ColumnType.INT, ColumnType.FLOAT})
 TEMPORAL_TYPES = frozenset({ColumnType.DATE, ColumnType.DATETIME})
-# Earlier dates and datetimes are rejected as malformed.
+# Dates and datetimes outside these years are rejected as malformed;
+# BigQuery stores none after 9999.
 MIN_YEAR = 1000
+MAX_YEAR = 9999
 # Float equality is fragile, bool has two values and a closed set of
 # timestamps is rare, so the rule is limited to these.
 ALLOWED_VALUES_TYPES = frozenset(
@@ -306,10 +308,9 @@ def _parse_allowed_values(
         ):
             return None
         dates = series.str.to_date(column.format, strict=False)
-        return [
-            value if value is None or value.year >= MIN_YEAR else None
-            for value in dates.to_list()
-        ]
+        # Checked in Polars: Python has no date after the year 9999.
+        plausible = dates.dt.year().is_between(MIN_YEAR, MAX_YEAR)
+        return dates.set(~plausible, None).to_list()
     return list(values)
 
 

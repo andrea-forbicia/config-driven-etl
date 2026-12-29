@@ -119,6 +119,14 @@ class SelectColumnsTest(unittest.TestCase):
         self.assertEqual(result["first"].to_list(), ["a1", "a2"])
         self.assertEqual(result["second"].to_list(), ["b1", None])
 
+    def test_headers_that_look_like_patterns_are_exact_names(self) -> None:
+        lf = raw_frame({"^F.*$": ["1"], "*": ["2"], "First": ["3"]})
+        config = make_config([("^F.*$", "caret"), ("*", "star")])
+
+        result = select_columns(lf, config).collect()
+
+        self.assertEqual(result.to_dicts(), [{"caret": "1", "star": "2"}])
+
     def test_drops_unmapped_columns_by_default(self) -> None:
         config = make_config([("First", "first")])
 
@@ -620,6 +628,35 @@ def cast_and_check(
     return check_nullable(
         cast_columns(raw_frame(data), config), config
     ).collect()
+
+
+class ColumnNamedSelfTest(unittest.TestCase):
+    def test_a_target_column_can_be_named_self(self) -> None:
+        # Not a valid keyword argument of a Polars method.
+        config = typed_config({"self": "int"}, null_values={"self": ["-"]})
+
+        result = transform(raw_frame({"self": ["1", "-"]}), config)
+
+        self.assertEqual(result.valid.collect()["self"].to_list(), [1, None])
+
+
+class YearRangeTest(unittest.TestCase):
+    def test_years_bigquery_cannot_store_are_invalid(self) -> None:
+        for type_, time in [("date", ""), ("datetime", " 00:00:00")]:
+            with self.subTest(type=type_):
+                config = typed_config({"d": type_})
+                values: list[str | None] = [
+                    f"+12026-01-02{time}",
+                    f"9999-12-31{time}",
+                ]
+
+                result = transform(raw_frame({"d": values}), config)
+
+                self.assertEqual(result.valid.collect().height, 1)
+                self.assertEqual(
+                    result.rejected.collect()["reasons"].to_list(),
+                    [[f"d: invalid {type_}"]],
+                )
 
 
 class CheckNullableTest(unittest.TestCase):

@@ -7,6 +7,7 @@ import polars as pl
 import polars.selectors as cs
 
 from config_driven_etl.dataset_config import (
+    MAX_YEAR,
     MIN_YEAR,
     Column,
     ColumnType,
@@ -79,8 +80,10 @@ def select_columns(lf: pl.LazyFrame, config: DatasetConfig) -> pl.LazyFrame:
     if problems:
         raise TransformError("\n".join(problems))
 
+    # By exact name: pl.col would read a header such as "*" or "^a.*$" as a
+    # pattern over every column.
     return lf.select(
-        pl.col(source).alias(name) for source, name in mapped.items()
+        cs.by_name(source).alias(name) for source, name in mapped.items()
     )
 
 
@@ -121,14 +124,15 @@ def apply_null_values(lf: pl.LazyFrame, config: DatasetConfig) -> pl.LazyFrame:
     A value matches when its trimmed text equals a sentinel exactly,
     case included; any other value is left as written.
     """
-    nulls = {
-        column.name: pl.when(
+    return lf.with_columns(
+        pl.when(
             ~pl.col(column.name).str.strip_chars().is_in(column.null_values)
-        ).then(pl.col(column.name))
+        )
+        .then(pl.col(column.name))
+        .alias(column.name)
         for column in config.columns
         if column.null_values
-    }
-    return lf.with_columns(**nulls)
+    )
 
 
 def cast_columns(lf: pl.LazyFrame, config: DatasetConfig) -> pl.LazyFrame:
@@ -136,12 +140,12 @@ def cast_columns(lf: pl.LazyFrame, config: DatasetConfig) -> pl.LazyFrame:
 
     Date and datetime values are parsed with the column's format;
     datetimes have microsecond precision, offsets become naive UTC, and
-    years before MIN_YEAR are invalid. Non-string values are trimmed
+    years outside MIN_YEAR..MAX_YEAR are invalid. Non-string values are trimmed
     and blank ones become null. A value that cannot be cast becomes null
     and adds the reason '<name>: invalid <type>' to the row's REJECTIONS
     list. String values and unmapped columns are left as written.
     """
-    casts: dict[str, pl.Expr] = {}
+    casts: list[pl.Expr] = []
     reasons: list[pl.Expr] = []
     for column in config.columns:
         cast = _CASTS.get(column.type)
@@ -150,14 +154,14 @@ def cast_columns(lf: pl.LazyFrame, config: DatasetConfig) -> pl.LazyFrame:
         trimmed = pl.col(column.name).str.strip_chars()
         value = pl.when(trimmed != "").then(trimmed)
         typed = cast(value, column)
-        casts[column.name] = typed
+        casts.append(typed.alias(column.name))
         reasons.append(
             pl.when(value.is_not_null() & typed.is_null()).then(
                 pl.lit(_invalid_reason(column))
             )
         )
     # One with_columns, so the reasons still see the raw strings.
-    return lf.with_columns(_rejections(lf, reasons), **casts)
+    return lf.with_columns(_rejections(lf, reasons), *casts)
 
 
 def check_nullable(lf: pl.LazyFrame, config: DatasetConfig) -> pl.LazyFrame:
@@ -421,8 +425,11 @@ def _to_datetime(value: pl.Expr, column: Column) -> pl.Expr:
 
 def _plausible_year(parsed: pl.Expr) -> pl.Expr:
     # %Y also accepts two- or three-digit years, so "26-01-02" would
-    # silently become year 26 instead of being rejected.
-    return pl.when(parsed.dt.year() >= MIN_YEAR).then(parsed)
+    # silently become year 26 instead of being rejected, and signed longer
+    # ones, which would fail the whole load.
+    return pl.when(parsed.dt.year().is_between(MIN_YEAR, MAX_YEAR)).then(
+        parsed
+    )
 
 
 # String columns are already strings and keep their spaces.
