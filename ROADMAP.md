@@ -3,7 +3,7 @@
 Plan of **config-driven-etl**, phase by phase. Released versions are listed
 in `CHANGELOG.md`.
 
-**Current phase: 16 — Scheduled runs**
+**Current phase: 17 — Review fixes**
 
 How to use this plan:
 
@@ -453,6 +453,33 @@ hand, and the phase closes on what a dispatch proves.
 Exit: a dispatch from `main` loads every dataset through Workload
 Identity Federation; every run has its audit row; a failing dataset
 fails its own job and the other datasets still load.
+
+## Phase 17 — Review fixes
+
+Goal: fix what a review of the whole code base found before the next
+release. The one new config field is optional, so the phase is a MINOR
+change; the release also ships what phase 16 left in `Unreleased`.
+
+- [x] `target.skip_first_partition`: a partition load leaves out the
+      first day of a rolling source, which is incomplete and replaced
+      the complete day in the table; use it in `usgs_earthquakes.yaml`
+      `[fix]`
+- [x] `load` refuses a Parquet file whose schema does not match the
+      config, before reaching BigQuery `[fix]`
+- [x] `validate` catches names and tables shared by two files,
+      impossible YAML values and column names BigQuery reserves `[fix]`
+- [x] The transform handles pattern-like headers, a column named `self`
+      and years after 9999 `[fix]`
+- [x] The container reads a private credentials file with `--user`, and
+      output files follow the umask `[fix]`
+- [x] Document how empty fields and short rows are read `[docs]`
+- [x] Release `v1.8.0`: version bump, `CHANGELOG.md` section, annotated
+      tag. MINOR: `skip_first_partition` is a new optional value, and
+      every v1.7.0 config that BigQuery accepts stays valid `[chore]`
+
+Exit: a second run of a rolling fixture keeps the complete first day;
+a production dispatch loads every dataset with these fixes; the GitHub
+Release for `v1.8.0` exists.
 
 ## Definition of done
 
