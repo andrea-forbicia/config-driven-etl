@@ -32,15 +32,22 @@ source:
   # utf-8-lossy: invalid bytes are replaced with U+FFFD.
   encoding: utf-8
 
+  # Known limit: a record with fewer fields than the header, such as a
+  # truncated or blank line, is read with its missing fields as null and is
+  # not reported. Set nullable: false on the columns every row must have,
+  # so such a record is rejected. A record with more fields than the header
+  # fails the run.
+
 # One entry per CSV column to keep, in output order. At least one.
 # Each column takes:
 #   source:   CSV header, exactly as written in the file. Required, free
 #             text, each header mapped at most once.
 #   name:     target column name, unique. Required.
 #   type:     string | int | float | bool | date | datetime. Required.
-#   nullable: false rejects rows where the value is null: an empty
-#             value on non-string columns, or a null_values sentinel.
-#             Default: true.
+#   nullable: false rejects rows where the value is null: an empty field,
+#             a blank value on non-string columns, or a null_values
+#             sentinel. On string columns, a quoted empty field ("") and
+#             spaces are values, not null. Default: true.
 #   format:   parse pattern, required on date and datetime columns and
 #             not allowed on other types (e.g. "%Y-%m-%d"). Uses Polars
 #             (chrono) directives and must include the year, month and
@@ -54,7 +61,8 @@ source:
 #             trimmed text equals an entry exactly, case included;
 #             other values are left as written. Entries are unique and
 #             have no surrounding whitespace; "" is allowed only on
-#             string columns, where blank values are otherwise kept.
+#             string columns, where a quoted empty field is otherwise
+#             kept as an empty string.
 #             With nullable: false, a sentinel is rejected as null.
 #             Quote every entry: unquoted NULL or -999 are not strings
 #             in YAML and fail validation. Default: [].
@@ -70,8 +78,10 @@ source:
 #             Optional, at least one entry.
 #   pattern:  regex that the whole value must match, on string columns
 #             only; rows with any other value are rejected as no pattern
-#             match. Values are matched as written, so "" is checked like
-#             any other value (use null_values: [""] to read it as null).
+#             match. Values are matched as written, so a quoted empty
+#             field ("") is checked like any other value (use
+#             null_values: [""] to read it as null); an unquoted one is
+#             already null.
 #             Uses Polars (Rust) regex syntax: no look-around and no
 #             backreferences; use (?i) to ignore case. Write it in single
 #             quotes: double quotes treat backslashes as escapes, and

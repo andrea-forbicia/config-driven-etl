@@ -221,7 +221,9 @@ def scan_raw_csv(path: Path, source: Source) -> pl.LazyFrame:
     Delimiter and encoding come from the source config. The header is read
     now, so a missing or empty file or a repeated column name raises
     ExtractError here. Errors in the body (invalid bytes, rows with extra
-    fields) may only surface when the frame is collected.
+    fields) may only surface when the frame is collected. An unquoted
+    empty field is null and a quoted one is an empty string; fields
+    missing at the end of a row are null.
     """
     try:
         # Without a header Polars returns the names as written; with one

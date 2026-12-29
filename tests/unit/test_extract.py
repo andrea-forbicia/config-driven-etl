@@ -566,6 +566,28 @@ class ScanRawCsvTest(unittest.TestCase):
                 )
 
 
+class MissingValuesTest(unittest.TestCase):
+    """How empty and missing fields are read, as example.yaml documents."""
+
+    def read(self, text: str) -> list[tuple[str | None, ...]]:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "s.csv"
+            path.write_text(text, encoding="utf-8")
+            source = Source(path=path)
+            return scan_raw_csv(path, source).collect().rows()
+
+    def test_only_a_quoted_empty_field_is_an_empty_string(self) -> None:
+        self.assertEqual(
+            self.read('a,b\n,1\n"",2\n'), [(None, "1"), ("", "2")]
+        )
+
+    def test_short_and_blank_lines_are_filled_with_nulls(self) -> None:
+        self.assertEqual(
+            self.read("a,b\n1\n\n3,4\n"),
+            [("1", None), (None, None), ("3", "4")],
+        )
+
+
 class FixtureExtractTest(unittest.TestCase):
     """Extract both fixture datasets end to end, without network."""
 
