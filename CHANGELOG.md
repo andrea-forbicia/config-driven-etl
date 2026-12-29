@@ -32,6 +32,10 @@ and this project adheres to
   through its first day, and each run replaced that day, complete in the
   table, with the partial one. It now sets `skip_first_partition`. Days
   already truncated by earlier runs are not restored.
+- `load` fails with exit code 6, before reaching BigQuery, when the
+  processed Parquet does not have the columns and types of the dataset
+  file, for example after editing it without running `transform` again.
+  A new nullable column could otherwise load as all nulls.
 - `nyc_squirrel_census` and `wa_ev_population` download from the
   Socrata `/api/v3/views/<id>/export.csv` endpoint. The old
   `/api/views/<id>/rows.csv` answers `410 Gone` since Socrata

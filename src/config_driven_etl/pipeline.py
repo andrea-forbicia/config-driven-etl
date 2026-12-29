@@ -31,6 +31,7 @@ from config_driven_etl.load import (
     LoadError,
     ParquetOutput,
     bigquery_table_id,
+    check_parquet_schema,
     ensure_table,
     load_parquet,
     load_parquet_partitions,
@@ -350,15 +351,15 @@ def load_dataset(
     """Load the processed Parquet into BigQuery and check the row count.
 
     With target.rejected_table, the rejected rows are loaded next, into
-    their own table. Both files are read, both table layouts checked and
-    the schemas of both existing tables compared with the config first,
-    so those failures leave both tables unchanged; a missing table is
-    created, empty, before the comparison. A schema change above
-    target.schema_change, in either table, raises SchemaDriftError,
-    unless allow_schema_change accepts any change for this load. With
-    target.write_mode partition, only the days in the file are replaced,
-    except the first with target.skip_first_partition, and a breaking
-    change to the target table is always refused.
+    their own table. Both files are checked against the config, both table
+    layouts checked and the schemas of both existing tables compared with
+    the config first, so those failures leave both tables unchanged; a
+    missing table is created, empty, before the comparison. A schema
+    change above target.schema_change, in either table, raises
+    SchemaDriftError, unless allow_schema_change accepts any change for
+    this load. With target.write_mode partition, only the days in the file
+    are replaced, except the first with target.skip_first_partition, and
+    a breaking change to the target table is always refused.
     """
     path = processed_parquet_path(data_dir, config.name)
     if not path.is_file():
@@ -366,6 +367,7 @@ def load_dataset(
             f"{path}: not found; run transform first (a failed quality "
             "gate removes it)"
         )
+    check_parquet_schema(path, output_schema(config))
     valid = _TableLoad(
         path=path,
         rows=parquet_row_count(path),
@@ -379,6 +381,7 @@ def load_dataset(
     rejected = None
     if config.target.rejected_table is not None:
         path = rejected_parquet_path(data_dir, config.name)
+        check_parquet_schema(path, rejected_schema(config))
         rejected = _TableLoad(
             path=path,
             rows=parquet_row_count(path),
