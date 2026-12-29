@@ -42,6 +42,10 @@ and this project adheres to
   deprecated it, and is switched off on 2026-12-22; the new one
   serves the same columns, so the dataset files change only their
   `url`.
+- `example.yaml` describes how empty fields are really read: an unquoted
+  one is null, also on string columns, and only a quoted one is an empty
+  string. It also documents that truncated and blank lines are read with
+  their missing fields as null.
 
 ## [1.7.0] - 2026-11-24
 
